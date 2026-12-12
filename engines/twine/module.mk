@@ -40,6 +40,7 @@ MODULE_OBJS := \
 	scene/movements.o \
 	scene/rain.o \
 	scene/scene.o \
+	scene/savelba1.o \
 	scene/savelba2.o \
 	scene/wagon.o \
 	\

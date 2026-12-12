@@ -503,7 +503,7 @@ bool MenuOptions::deleteSaveMenu() {
 }
 
 bool MenuOptions::saveGameMenu() {
-	if (!_engine->_scene->isGameRunning()) {
+	if (!_engine->_scene->isGameRunning() || (_engine->isLBA1() && !_engine->canSaveGameStateCurrently())) {
 		return false;
 	}
 	_engine->restoreFrontBuffer();

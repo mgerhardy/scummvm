@@ -152,7 +152,6 @@ private:
 
 	MenuSettings _giveUpMenuWithSaveState;
 	MenuSettings _volumeMenuState;
-	MenuSettings _saveManageMenuState;
 	MenuSettings _giveUpMenuState;
 	MenuSettings _mainMenuState;
 	MenuSettings _newGameMenuState;

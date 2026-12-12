@@ -212,6 +212,7 @@ int32 boundRuleThree(int32 val1, int32 val2, int32 nbstep, int32 step);
 int32 ruleThree32(int32 value, int32 start, int32 end, int32 t);
 
 class TwinEEngine : public Engine {
+	friend class GameState;
 private:
 	int32 _isTimeFreezed = 0;
 	int32 _saveFreezedTime = 0;
@@ -223,6 +224,7 @@ private:
 	Common::String _queuedFlaMovie;
 
 	Common::RandomSource _rnd;
+	bool _loadingLba1Checkpoint = false;
 	Common::Language _gameLang;
 
 	void processBookOfBu();
@@ -257,7 +259,9 @@ public:
 
 	bool canLoadGameStateCurrently(Common::U32String *msg = nullptr) override { return true; }
 	bool canSaveGameStateCurrently(Common::U32String *msg = nullptr) override;
+	bool canSaveAutosaveCurrently() override { return !_loadingLba1Checkpoint && canSaveGameStateCurrently(); }
 
+	Common::Error loadGameState(int slot) override;
 	Common::Error loadGameStream(Common::SeekableReadStream *stream) override;
 	Common::Error saveGameState(int slot, const Common::String &desc, bool isAutosave = false) override;
 	Common::Error saveGameStream(Common::WriteStream *stream, bool isAutosave = false) override;

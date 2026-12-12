@@ -130,6 +130,12 @@ struct BonusParameter {
 	uint16 unused : 7;
 };
 
+uint32 packFlags(const StaticFlagsStruct &flags);
+uint32 packFlags(const DynamicFlagsStruct &flags);
+uint32 packFlags(const BonusParameter &flags);
+void unpackFlags(DynamicFlagsStruct &flags, uint32 value);
+void unpackFlags(BonusParameter &flags, uint32 value);
+
 /**
  * Actors structure
  *

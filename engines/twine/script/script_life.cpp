@@ -898,7 +898,9 @@ int32 ScriptLife::lSET_LIFE_OBJ(TwinEEngine *engine, LifeScriptContext &ctx) {
  */
 int32 ScriptLife::lSET_TRACK(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const int16 offset = ctx.stream.readSint16LE();
-	ctx.actor->_offsetTrack = offset;
+	if (!engine->_scene->_restoredLba1Scene || ctx.actor->_offsetTrack == -1) {
+		ctx.actor->_offsetTrack = offset;
+	}
 	debugC(3, kDebugLevels::kDebugScriptsLife, "LIFE::SET_TRACK(%i)", (int)offset);
 	return 0;
 }
@@ -910,7 +912,10 @@ int32 ScriptLife::lSET_TRACK(TwinEEngine *engine, LifeScriptContext &ctx) {
 int32 ScriptLife::lSET_TRACK_OBJ(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const int32 otherActorIdx = ctx.stream.readByte();
 	const int16 offset = ctx.stream.readSint16LE();
-	engine->_scene->getActor(otherActorIdx)->_offsetTrack = offset;
+	ActorStruct &actor = *engine->_scene->getActor(otherActorIdx);
+	if (!engine->_scene->_restoredLba1Scene || actor._offsetTrack == -1) {
+		actor._offsetTrack = offset;
+	}
 	debugC(3, kDebugLevels::kDebugScriptsLife, "LIFE::SET_TRACK_OBJ(%i, %i)", (int)otherActorIdx, (int)offset);
 	return 0;
 }
@@ -923,6 +928,9 @@ int32 ScriptLife::lMESSAGE(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const TextId textIdx = (TextId)ctx.stream.readSint16LE();
 	debugC(3, kDebugLevels::kDebugScriptsLife, "LIFE::MESSAGE(%i)", (int)textIdx);
 
+	if (engine->_scene->_restoredLba1Scene) {
+		return 0;
+	}
 	engine->saveTimer(false);
 	engine->testRestoreModeSVGA(true);
 	if (engine->_text->_showDialogueBubble) {
@@ -970,6 +978,12 @@ int32 ScriptLife::lFALLABLE(TwinEEngine *engine, LifeScriptContext &ctx) {
 int32 ScriptLife::lSET_DIRMODE(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const int32 controlMode = ctx.stream.readByte();
 
+	if (engine->_scene->_restoredLba1Scene && IS_HERO(ctx.actorIdx)) {
+		if (controlMode == (int)ControlMode::kFollow) {
+			ctx.stream.readByte();
+		}
+		return 0;
+	}
 	engine->_movements->setControlMode(*ctx.actor, (ControlMode)controlMode);
 	const ControlMode mode = ctx.actor->_move;
 	if (mode == ControlMode::kFollow || (engine->isLBA2() && (mode == ControlMode::kSameXZ ||
@@ -1215,6 +1229,9 @@ int32 ScriptLife::lMESSAGE_OBJ(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const TextId textIdx = (TextId)ctx.stream.readSint16LE();
 	debugC(3, kDebugLevels::kDebugScriptsLife, "LIFE::MESSAGE_OBJ(%i, %i)", (int)otherActorIdx, (int)textIdx);
 
+	if (engine->_scene->_restoredLba1Scene) {
+		return 0;
+	}
 	const ActorStruct *speaker = engine->_scene->getActor(otherActorIdx);
 	if (engine->isLBA2() && speaker->_lifePoint <= 0) {
 		return 0;
@@ -1451,6 +1468,9 @@ int32 ScriptLife::lZOOM(TwinEEngine *engine, LifeScriptContext &ctx) {
 int32 ScriptLife::lPOS_POINT(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const int32 trackIdx = ctx.stream.readByte();
 	debugC(3, kDebugLevels::kDebugScriptsLife, "LIFE::POS_POINT(%i)", (int)trackIdx);
+	if (engine->_scene->_restoredLba1Scene && IS_HERO(ctx.actorIdx)) {
+		return 0;
+	}
 	if (engine->enhancementEnabled(kEnhMinorBugFixes)) {
 		if (IS_HERO(ctx.actorIdx) && engine->_scene->_numCube == LBA1SceneId::Citadel_Island_Harbor && trackIdx == 8) {
 			ctx.stream.rewind(2);
@@ -1610,7 +1630,7 @@ int32 ScriptLife::lASK_CHOICE(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const TextId choiceIdx = (TextId)ctx.stream.readSint16LE();
 	debugC(3, kDebugLevels::kDebugScriptsLife, "LIFE::ASK_CHOICE(%i)", (int)choiceIdx);
 
-	if (engine->_lba2Attract) {
+	if (engine->_lba2Attract || engine->_scene->_restoredLba1Scene) {
 		engine->_gameState->_gameNbChoices = 0;
 		return 0;
 	}
@@ -1658,6 +1678,9 @@ int32 ScriptLife::lBIG_MESSAGE(TwinEEngine *engine, LifeScriptContext &ctx) {
 int32 ScriptLife::lINIT_PINGOUIN(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const int16 penguinActor = ctx.stream.readByte();
 	debugC(3, kDebugLevels::kDebugScriptsLife, "LIFE::INIT_PINGOUIN(%i)", (int)penguinActor);
+	if (engine->_scene->_restoredLba1Scene && engine->_scene->_mecaPenguinIdx == penguinActor) {
+		return 1;
+	}
 	engine->_scene->_mecaPenguinIdx = penguinActor;
 	ActorStruct *penguin = engine->_scene->getActor(penguinActor);
 	penguin->_workFlags.bIsDead = 1;
@@ -1912,7 +1935,8 @@ int32 ScriptLife::lASK_CHOICE_OBJ(TwinEEngine *engine, LifeScriptContext &ctx) {
 	const TextId choiceIdx = (TextId)ctx.stream.readSint16LE();
 	debugC(3, kDebugLevels::kDebugScriptsLife, "LIFE::ASK_CHOICE_OBJ(%i, %i)", (int)otherActorIdx, (int)choiceIdx);
 
-	if (engine->_lba2Attract || (engine->isLBA2() && engine->_scene->getActor(otherActorIdx)->_lifePoint <= 0)) {
+	if (engine->_lba2Attract || engine->_scene->_restoredLba1Scene ||
+		(engine->isLBA2() && engine->_scene->getActor(otherActorIdx)->_lifePoint <= 0)) {
 		engine->_gameState->_gameNbChoices = 0;
 		return 0;
 	}

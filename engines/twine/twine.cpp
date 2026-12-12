@@ -32,7 +32,9 @@
 #include "common/system.h"
 #include "common/text-to-speech.h"
 #include "common/textconsole.h"
+#include "common/translation.h"
 #include "engines/dialogs.h"
+#include "engines/enhancements.h"
 #include "engines/metaengine.h"
 #include "engines/util.h"
 #include "graphics/cursorman.h"
@@ -428,7 +430,7 @@ Common::Error TwinEEngine::run() {
 		}
 		case EngineState::LoadedGame:
 			debug("Loaded game");
-			if (_scene->_sceneStart.x == -1) {
+			if (isLBA2() && _scene->_sceneStart.x == -1) {
 				_scene->_flagChgCube = ScenePositionType::kNoPosition;
 			}
 			_text->_renderTextTriangle = false;
@@ -512,7 +514,15 @@ bool TwinEEngine::canSaveGameStateCurrently(Common::U32String *msg) {
 		return false;
 	}
 	if (isLBA1()) {
-		return true;
+		const bool enabled = enhancementEnabled(kEnhUIUX);
+		if (!enabled && msg) {
+			*msg = _("Saving during play requires the UI/UX enhancement.");
+		}
+		const ActorStruct &hero = *_scene->_sceneHero;
+		return enabled && _scene->_newCube < 0 && hero._move == ControlMode::kManual &&
+			hero._lifePoint > 0 && hero._body != -1 && !hero._flags.bIsInvisible &&
+			!hero._workFlags.bIsFalling && !hero.isJumpAnimationActive() &&
+			hero._genAnim != AnimationTypes::kDrawn && !_scene->_flagClimbing;
 	}
 	const ActorStruct &hero = *_scene->_sceneHero;
 	return !isLBA2Demo1996() && !_lba2Attract && hero._lifePoint > 0 && hero._body != -1 && !hero._flags.bIsInvisible &&
@@ -539,9 +549,22 @@ Common::Error TwinEEngine::loadGameStream(Common::SeekableReadStream *stream) {
 	return Common::Error(Common::kNoError);
 }
 
+Common::Error TwinEEngine::loadGameState(int slot) {
+	// The shared pre-load autosave would replace the checkpoint about to be loaded.
+	_loadingLba1Checkpoint = isLBA1() && slot == getAutosaveSlot();
+	const Common::Error result = Engine::loadGameState(slot);
+	_loadingLba1Checkpoint = false;
+	return result;
+}
+
 Common::Error TwinEEngine::saveGameState(int slot, const Common::String &desc, bool isAutosave) {
 	if (isLBA1()) {
-		return Engine::saveGameState(slot, desc, isAutosave);
+		if (isAutosave) {
+			return Engine::saveGameState(slot, desc, true);
+		}
+		if (!canSaveGameStateCurrently()) {
+			return Common::kWritingFailed;
+		}
 	}
 
 	Common::MemoryWriteStreamDynamic data(DisposeAfterUse::YES);
@@ -550,7 +573,7 @@ Common::Error TwinEEngine::saveGameState(int slot, const Common::String &desc, b
 		return result;
 	}
 	// Leave the native LBA payload at the beginning of the file.
-	Common::ScopedPtr<Common::OutSaveFile> file(getSaveFileManager()->openForSaving(getSaveStateName(slot), false));
+	Common::ScopedPtr<Common::OutSaveFile> file(getSaveFileManager()->openForSaving(getSaveStateName(slot), isLBA1()));
 	if (!file || file->write(data.getData(), data.size()) != data.size()) {
 		return Common::kWritingFailed;
 	}
@@ -560,7 +583,7 @@ Common::Error TwinEEngine::saveGameState(int slot, const Common::String &desc, b
 }
 
 Common::Error TwinEEngine::saveGameStream(Common::WriteStream *stream, bool isAutosave) {
-	if (!_gameState->saveGame(stream)) {
+	if (!_gameState->saveGame(stream, isAutosave)) {
 		return Common::Error(Common::kWritingFailed);
 	}
 	return Common::Error(Common::kNoError);
@@ -570,9 +593,15 @@ bool TwinEEngine::autoSave() {
 	if (isLBA2() && !canSaveGameStateCurrently()) {
 		return false;
 	}
+	const int slot = getAutosaveSlot();
+	if (isLBA1() && (_scene->_numCube < 0 ||
+		(getSaveFileManager()->exists(getSaveStateName(slot)) &&
+		!getMetaEngine()->querySaveMetaInfos(_targetName.c_str(), slot).isAutosave()))) {
+		return false;
+	}
 	Common::U32String originalSceneName(_gameState->_sceneName, Common::kDos850);
 	const Common::String sceneName = originalSceneName.encode(Common::kUtf8);
-	return saveGameState(getAutosaveSlot(), sceneName, true).getCode() == Common::kNoError;
+	return saveGameState(slot, sceneName, true).getCode() == Common::kNoError;
 }
 
 void TwinEEngine::allocVideoMemory(int32 w, int32 h) {
@@ -1647,7 +1676,9 @@ bool TwinEEngine::runGameEngine() { // mainLoopInteration
 							_scene->stopRunningGame();
 						}
 
-						autoSave();
+						if (!isLBA1() || !enhancementEnabled(kEnhUIUX)) {
+							autoSave();
+						}
 						_gameState->processGameoverAnimation();
 						_canResumeGame = false;
 						_sceneLoopState = SceneLoopState::ReturnToMenu;
@@ -1670,6 +1701,7 @@ bool TwinEEngine::runGameEngine() { // mainLoopInteration
 		}
 	}
 
+	_scene->_restoredLba1Scene = false;
 	_grid->centerScreenOnActor();
 
 	if (isLBA2() && _scene->isOutsideScene() && !isLBA2Demo1996() && _grid->exterior().animateTerrain(timerRef)) {

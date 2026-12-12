@@ -132,10 +132,12 @@ static MenuSettings createAdvancedOptionsMenu() {
 	return settings;
 }
 
-static MenuSettings createSaveManageMenu() {
+static MenuSettings createSaveManageMenu(bool canSave) {
 	MenuSettings settings;
 	settings.addButton(TextId::kReturnMenu);
-	settings.addButton(TextId::kCreateSaveGame);
+	if (canSave) {
+		settings.addButton(TextId::kCreateSaveGame);
+	}
 	settings.addButton(TextId::kDeleteSaveGame);
 	return settings;
 }
@@ -299,7 +301,6 @@ Menu::Menu(TwinEEngine *engine) {
 
 	_languageMenuState = _priv::createLanguageMenu();
 	_giveUpMenuWithSaveState = _priv::createGiveUpSaveMenu();
-	_saveManageMenuState = _priv::createSaveManageMenu();
 	_giveUpMenuState = _priv::createGiveUpMenu();
 	_newGameMenuState = _priv::createLba1ClassicNewGame();
 	if (_engine->isLBA1()) {
@@ -975,9 +976,10 @@ int32 Menu::controlsMenu() {
 int32 Menu::savemanageMenu() {
 	_engine->restoreFrontBuffer();
 
+	MenuSettings settings = _priv::createSaveManageMenu(!_engine->isLBA1() || _engine->canSaveGameStateCurrently());
 	ScopedCursor scoped(_engine);
 	for (;;) {
-		switch (doGameMenu(&_saveManageMenuState)) {
+		switch (doGameMenu(&settings)) {
 		case (int32)TextId::kReturnMenu:
 			return 0;
 		case (int32)TextId::kCreateSaveGame:
@@ -1309,7 +1311,7 @@ int32 Menu::quitMenu() {
 	_engine->_sound->pauseSamples();
 
 	MenuSettings *localMenu;
-	if (_engine->_cfgfile.UseAutoSaving) {
+	if (_engine->_cfgfile.UseAutoSaving || !_engine->canSaveGameStateCurrently()) {
 		localMenu = &_giveUpMenuState;
 	} else {
 		localMenu = &_giveUpMenuWithSaveState;

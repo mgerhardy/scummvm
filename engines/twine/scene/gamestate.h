@@ -54,6 +54,9 @@ private:
 
 	void initGameStateVars();
 	void initHeroVars();
+	void loadLba1Snapshot(Common::SeekableReadStream &file);
+	bool saveLba1Snapshot(Common::WriteStream &file);
+	Common::Array<byte> _lba1LoadedContext;
 	bool loadLba2Game(Common::SeekableReadStream &file);
 	bool saveLba2Game(Common::WriteStream &file);
 	Common::Array<byte> _lba2LoadedContext;
@@ -230,9 +233,10 @@ public:
 	void doFoundObj(InventoryItems item);
 
 	void giveUp();
+	bool restoreLba1Scene();
 	bool restoreLba2Scene();
 	bool loadGame(Common::SeekableReadStream *file);
-	bool saveGame(Common::WriteStream *file);
+	bool saveGame(Common::WriteStream *file, bool isAutosave);
 
 	void gameAskChoice(TextId choiceIdx, int32 actorIdx);
 

@@ -162,6 +162,7 @@ void GameState::initHeroVars() {
 
 void GameState::initEngineVars() {
 	debug(2, "Init engine variables");
+	_lba1LoadedContext.clear();
 	_engine->_interface->unsetClip();
 
 	_engine->_scene->_alphaLight = LBAAngles::ANGLE_315;
@@ -282,6 +283,9 @@ bool GameState::loadGame(Common::SeekableReadStream *file) {
 		// the time the game was played
 		file->readUint32LE();
 		file->readUint32LE();
+	} else {
+		file->skip(1); // High byte of the LBA1 weapon field.
+		loadLba1Snapshot(*file);
 	}
 
 	_engine->_scene->_numCube = SCENE_CEILING_GRID_FADE_1;
@@ -289,7 +293,7 @@ bool GameState::loadGame(Common::SeekableReadStream *file) {
 	return true;
 }
 
-bool GameState::saveGame(Common::WriteStream *file) {
+bool GameState::saveGame(Common::WriteStream *file, bool isAutosave) {
 	debug(2, "Save game");
 	if (_engine->isLBA2()) {
 		return saveLba2Game(*file);
@@ -321,8 +325,7 @@ bool GameState::saveGame(Common::WriteStream *file) {
 	file->writeByte(_magicLevelIdx);
 	file->writeByte(_magicPoint);
 	file->writeByte(_inventoryNumLeafsBox);
-	// we don't save the whole scene state - so we have to make sure that the hero is
-	// respawned at the start of the scene - and not at its current position
+	// Keep the checkpoint in the legacy payload for readers that skip the snapshot.
 	file->writeSint16LE(_engine->_scene->_sceneStart.x);
 	file->writeSint16LE(_engine->_scene->_sceneStart.y);
 	file->writeSint16LE(_engine->_scene->_sceneStart.z);
@@ -343,7 +346,7 @@ bool GameState::saveGame(Common::WriteStream *file) {
 	file->writeByte(_weapon ? 1 : 0);
 	file->writeByte(0);
 
-	return true;
+	return (isAutosave || saveLba1Snapshot(*file)) && !file->err();
 }
 
 void GameState::setChapter(int16 chapter) {

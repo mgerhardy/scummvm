@@ -23,6 +23,7 @@
 #include "twine/scene/rain.h"
 #include "common/config-manager.h"
 #include "common/file.h"
+#include "common/crc.h"
 #include "common/memstream.h"
 #include "common/textconsole.h"
 #include "common/util.h"
@@ -524,6 +525,7 @@ bool Scene::loadScene(int32 index) {
 	}
 
 	if (_engine->isLBA1()) {
+		_checksum = Common::CRC32().crcFast(_currentScene, _currentSceneSize);
 		return loadSceneLBA1();
 	} else if (_engine->isLBA2()) {
 		_engine->_rain->InitRain();
@@ -534,6 +536,7 @@ bool Scene::loadScene(int32 index) {
 }
 
 void Scene::clearScene() {
+	_restoredLba1Scene = false;
 	_engine->_extra->clearExtra();
 
 	// ClearFlagsCube
@@ -740,7 +743,8 @@ void Scene::changeCube() {
 
 	if (_flagChgCube == ScenePositionType::kZone) {
 		_sceneStart = _zoneHeroPos;
-	} else if (_flagChgCube == ScenePositionType::kScene || _flagChgCube == ScenePositionType::kNoPosition) {
+	} else if (_flagChgCube == ScenePositionType::kScene || _flagChgCube == ScenePositionType::kNoPosition ||
+			   (_engine->isLBA1() && _flagChgCube == ScenePositionType::kReborn && _sceneStart.x == -1)) {
 		_sceneStart = _sceneHeroPos;
 	}
 
@@ -749,7 +753,9 @@ void Scene::changeCube() {
 
 	_engine->_renderer->setLightVector(_alphaLight, _betaLight, LBAAngles::ANGLE_0);
 
-	const bool autoSave = _oldcube != SCENE_CEILING_GRID_FADE_1 && _oldcube != _newCube;
+	// LBA1 checkpoints the first scene of a new game as well, but skips a loaded save.
+	const bool autoSave = _oldcube != _newCube &&
+		(_oldcube != SCENE_CEILING_GRID_FADE_1 || (_engine->isLBA1() && _flagChgCube != ScenePositionType::kReborn));
 	if (autoSave) {
 		_engine->_actor->_previousHeroBehaviour = _engine->_actor->_heroBehaviour;
 		_engine->_actor->_previousHeroAngle = _sceneHero->_beta;
@@ -792,24 +798,27 @@ void Scene::changeCube() {
 	_samplePlayed = 2 * 4 * 8;
 	_timerNextAmbiance = 0;
 
-	bool restoredLba2Scene = false;
+	bool restoredScene = false;
+	if (_engine->isLBA1()) {
+		restoredScene = _restoredLba1Scene = _engine->_gameState->restoreLba1Scene();
+	}
 	if (_engine->isLBA2()) {
 		_engine->_gameState->setInventoryState(LBA2_FLAG_MONEY, _island > 3);
 		// LoadContexte applies GRMs using their saved zone flags.
-		restoredLba2Scene = _engine->_gameState->restoreLba2Scene();
-		if (!restoredLba2Scene && protectionActive) {
+		restoredScene = _engine->_gameState->restoreLba2Scene();
+		if (!restoredScene && protectionActive) {
 			_engine->_extra->toggleProtection();
 		}
 		if (!_engine->_grid->initGrid(_numCube) && isOutsideScene()) {
 			_engine->_sceneLoopState = SceneLoopState::ReturnToMenu;
 			return;
 		}
-		if (!restoredLba2Scene && adjustLba2Spawn) {
+		if (!restoredScene && adjustLba2Spawn) {
 			_sceneHero->_posObj = _engine->_movements->getShadow(_sceneStart);
 		}
 	}
 
-	if (!restoredLba2Scene) {
+	if (!restoredScene) {
 		_engine->_grid->centerOnActor(getActor(_numObjFollow), !exteriorWalk);
 	}
 	if (_engine->isLBA2() && !isOutsideScene()) {
@@ -1280,7 +1289,9 @@ void Scene::checkZoneSce(int32 actorIdx) {
 				}
 				break;
 			case ZoneType::kSceneric:
-				actor->_zoneSce = zone->num;
+				if (!_restoredLba1Scene || !IS_HERO(actorIdx)) {
+					actor->_zoneSce = zone->num;
+				}
 				break;
 			case ZoneType::kGrid:
 				if (_numObjFollow == actorIdx) {

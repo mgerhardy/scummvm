@@ -53,11 +53,10 @@ static const ADExtraGuiOptionsMap twineOptionsList[] = {
 		}
 	},
 	{
-		// this only changes the menu and doesn't change the autosave behaviour - as scummvm is handling this now
 		GAMEOPTION_DISABLE_SAVE_MENU,
 		{
 			_s("Disable save menu"),
-			_s("The original only had autosaves. This allows you to save whenever you want."),
+			_s("Hide the Save Game button in the in-game quit menu."),
 			"useautosaving",
 			false,
 			0,

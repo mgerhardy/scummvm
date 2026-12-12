@@ -484,6 +484,8 @@ struct SavedScene {
 	}
 };
 
+} // namespace
+
 uint32 packFlags(const StaticFlagsStruct &flags) {
 	return (uint32(flags.bComputeCollisionWithObj) << 0) |
 		(uint32(flags.bComputeCollisionWithBricks) << 1) |
@@ -586,6 +588,8 @@ void unpackFlags(BonusParameter &flags, uint32 value) {
 	flags.key = (value >> 7) & 1;
 	flags.cloverleaf = (value >> 8) & 1;
 }
+
+namespace {
 
 bool readContext(Common::SeekableReadStream &stream, SavedGlobals &globals, SavedScene &scene) {
 	const int64 start = stream.pos();
